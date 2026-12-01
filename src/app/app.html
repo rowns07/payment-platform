@@ -1,0 +1,112 @@
+<a class="skip-link" href="#main">Pular para o conteúdo</a>
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" href="/" aria-label="Payment Platform, início"><span class="brand-mark">P</span><span>Payment<span class="brand-sub">Platform</span></span></a>
+    <p class="nav-caption">OPERAÇÕES</p>
+    <nav aria-label="Navegação principal">
+      <button [class.active]="view() === 'dashboard'" [disabled]="!!busy()" (click)="dashboard()">◫ Dashboard</button>
+      <button [class.active]="view() === 'new'" [attr.aria-current]="view() === 'new' ? 'page' : null" [disabled]="!!busy()" (click)="showNew()"><span aria-hidden="true">⊞</span> Importar CSV</button>
+      <button [class.active]="view() === 'history' || view() === 'detail'" [attr.aria-current]="view() === 'history' || view() === 'detail' ? 'page' : null" [disabled]="!!busy()" (click)="showHistory()"><span aria-hidden="true">▤</span> Remessas</button>
+    </nav>
+    <div class="sidebar-note"><span class="sidebar-note-icon" aria-hidden="true">◇</span><strong>Um fluxo. Dois provedores.</strong><p>Pagamentos Pix com Stark Bank e Adopay.</p></div>
+    <div class="sidebar-footer">Payment Platform <span>Portal local · v0.1</span></div>
+  </aside>
+  <main id="main" class="main" [attr.aria-busy]="!!busy()">
+    <header class="topbar"><div><p class="eyebrow">PAGAMENTOS / PIX</p><h1>{{ view() === 'dashboard' ? 'Dashboard' : view() === 'new' ? 'Nova remessa' : view() === 'history' ? 'Remessas' : 'Acompanhar remessa' }}</h1></div><div class="account-actions"><span class="environment">Payments API</span><span class="account-name">{{ auth.session()?.name }}</span><button pButton class="button secondary" (click)="logout()">Sair</button></div></header>
+    @if (error()) {<div class="message error" role="alert"><strong>Não foi possível concluir</strong><p>{{ error() }}</p></div>}
+    @if (notice()) {<div class="message info" role="status">{{ notice() }}</div>}
+    <div class="sr-only" role="status" aria-live="polite">{{ busy() }}</div>
+
+
+    @if (view() === 'dashboard') {
+      <div class="section-bar flex flex-wrap items-center justify-between gap-4"><p>Visão geral dos saldos e da operação de pagamentos.</p><button pButton class="button secondary" [disabled]="!!busy()" (click)="dashboard()">Atualizar dashboard</button></div>
+      <div class="metrics detail-metrics grid gap-4"><div class="total"><span>Saldo disponível · Stark Bank</span><strong>{{ balance() === null ? 'Indisponível' : money(balance()!) }}</strong>@if (balanceError()) {<small role="alert">{{ balanceError() }}</small>}<small>Saldo do ambiente configurado na integração</small></div><div><span>Saldo · Adopay</span><strong>Não integrado</strong><small>Consulta de saldo ainda não disponível.</small></div><div><span>Última consulta</span><strong class="dashboard-time">{{ refreshed() ? date(refreshed()) : 'Aguardando' }}</strong><small>Atualize para consultar os dados mais recentes.</small></div></div>
+      <div class="section-bar flex flex-wrap items-center justify-between gap-4"><h2>Operação recente</h2><button pButton class="button primary" [disabled]="!!busy()" (click)="newBatch()">Nova remessa</button></div>
+      <p class="page-description">Indicadores das últimas {{ dashboardRows().length }} remessas (máximo 20). Recebimento pelo provedor não significa liquidação.</p>
+      @if (dashboardError()) {<p class="message error" role="alert">{{ dashboardError() }}</p>}
+      <div class="metrics"><div><span>Remessas na consulta</span><strong>{{ dashboardRows().length }}</strong></div><div><span>Pendentes de conciliação</span><strong>{{ countState('PENDENTE_CONCILIACAO') }}</strong></div><div><span>Recebidas pelo provedor</span><strong>{{ countState('RECEBIDA_PELO_PROVEDOR') }}</strong></div><div><span>Recusas / conflitos</span><strong>{{ countState('RECUSADA_PELO_PROVEDOR') + countState('CONFLITO_NO_PROVEDOR') }}</strong></div></div>
+      <section class="card table-card"><div class="table-heading"><h2>Remessas recentes</h2><button class="text-button" [disabled]="!!busy()" (click)="showHistory()">Ver histórico</button></div><div class="table-scroll"><table><thead><tr><th>Referência</th><th>Provedor</th><th>Estado</th><th>Atualização</th><th>Ação</th></tr></thead><tbody>@for (row of dashboardRows().slice(0,5); track row.referencia) {<tr><td>{{ row.referencia }}</td><td>{{ providerName(row.provedor) }}</td><td><span class="badge" [attr.data-state]="row.estado">{{ stateName[row.estado] }}</span></td><td>{{ date(row.atualizada) }}</td><td><button class="text-button" [disabled]="!!busy()" (click)="openDetail(row.referencia)">Detalhes</button></td></tr>} @empty {<tr><td colspan="5" class="empty">{{ dashboardError() ? 'Não foi possível consultar as remessas.' : busy() ? 'Carregando remessas…' : 'Nenhuma remessa registrada.' }}</td></tr>}</tbody></table></div></section>
+    }
+    @if (view() === 'new') {
+      <p class="page-description">Do arquivo ao acompanhamento, seus pagamentos em um só lugar.</p>
+      <ol class="steps" aria-label="Etapas da remessa">
+        @for (label of ['Importar CSV', 'Revisar itens', 'Confirmar envio', 'Acompanhar']; track label) {
+          <li [class.current]="step() === $index + 1" [class.complete]="step() > $index + 1" [attr.aria-current]="step() === $index + 1 ? 'step' : null"><span>{{ step() > $index + 1 ? '✓' : $index + 1 }}</span>{{ label }}</li>
+        }
+      </ol>
+      @if (step() === 1) {
+        <form (ngSubmit)="generatePreview()" #uploadForm="ngForm" class="import-layout">
+          <section class="card import-card"><div class="section-heading"><span class="section-icon" aria-hidden="true">▧</span><div><h2>Importe seus pagamentos</h2><p>Selecione o arquivo para preparar uma prévia.</p></div></div>
+            <div class="dropzone" (dragover)="$event.preventDefault()" (drop)="drop($event)" [class.has-file]="!!file()">
+              <span class="upload-icon" aria-hidden="true">⇧</span>
+              @if (file(); as selected) {<h3>{{ selected.name }}</h3><p>{{ (selected.size / 1024).toFixed(1) }} KB · Pronto para validar</p>}
+              @else {<h3>Arraste seu CSV até aqui</h3><p>ou selecione um arquivo no seu computador</p>}
+              <label class="button secondary file-label">{{ file() ? 'Trocar arquivo' : 'Selecionar arquivo' }}<input type="file" accept=".csv,text/csv" (change)="selectFile($event)" [disabled]="!!busy()" aria-label="Selecionar arquivo CSV"></label>
+              <small>CSV em UTF-8 · Até 100 pagamentos · Máximo 1 MiB</small>
+            </div>
+            <div class="template-line"><span>Começando agora? Use nosso cabeçalho padrão.</span><a href="/modelo-remessa.csv" download="modelo-remessa.csv">Baixar modelo CSV</a></div>
+            <div class="field"><label for="reference">Referência da remessa</label><input pInputText id="reference" name="reference" [(ngModel)]="reference" required maxlength="100" pattern="[A-Za-z0-9_-]{1,100}" [disabled]="!!busy()" aria-describedby="reference-help"><small id="reference-help">Identificador único. Use letras, números, hífen ou sublinhado.</small></div>
+            <fieldset class="providers" [disabled]="!!busy()"><legend>Escolha o provedor</legend><div class="provider-options">
+              <label class="provider" [class.selected]="provider === 'STARK_BANK'"><input type="radio" name="provider" value="STARK_BANK" [(ngModel)]="provider"><span class="provider-logo stark">S</span><span><strong>Stark Bank</strong><small>Remessa Pix</small></span></label>
+              <label class="provider" [class.selected]="provider === 'ADOPAY'"><input type="radio" name="provider" value="ADOPAY" [(ngModel)]="provider"><span class="provider-logo adopay">a</span><span><strong>Adopay</strong><small>Remessa Pix</small></span></label>
+            </div></fieldset>
+            <div class="card-actions"><span>A validação não envia pagamentos.</span><button pButton class="button primary" type="submit" [disabled]="!file() || uploadForm.invalid || !!busy()">{{ busy() || 'Validar e revisar' }}</button></div>
+          </section>
+          <aside class="guide"><span class="eyebrow">ANTES DE IMPORTAR</span><h2>Um arquivo pronto.<br>Uma revisão tranquila.</h2><p>Organize os dados no modelo. A prévia separa o que pode seguir e o que precisa de correção.</p>
+            <ul class="guide-list"><li><span>01</span><div><strong>Preserve os dados</strong><p>Mantenha os zeros iniciais de documentos, bancos, agências e contas.</p></div></li><li><span>02</span><div><strong>Informe o valor em reais</strong><p>Sem separador de milhar. Se o CSV usa vírgulas, escreva valores como “10,50” entre aspas.</p></div></li><li><span>03</span><div><strong>Escolha um destino</strong><p>Use chave Pix ou conta bancária com ISPB de 8 dígitos e conta com dígito.</p></div></li></ul>
+            <div class="guide-note"><strong>Você decide o envio</strong><p>Revise os itens e confirme o total antes de encaminhar a remessa ao provedor.</p></div>
+          </aside>
+        </form>
+      }
+      @if (preview(); as preview) {
+        @if (step() === 2) {
+          <div class="section-bar flex flex-wrap items-center justify-between gap-4"><div><h2>Confira a prévia</h2><p><span class="reference">{{ preview.referencia }}</span> · {{ providerName(preview.provedor) }}</p></div><button pButton class="button secondary" (click)="edit()" [disabled]="!!busy() || attempted()">Alterar importação</button></div>
+          <div class="metrics"><div><span>Itens recebidos</span><strong>{{ preview.recebidos }}</strong></div><div><span>Itens válidos</span><strong class="positive">{{ preview.validos }}</strong></div><div><span>Itens rejeitados</span><strong [class.negative]="preview.rejeitados.length > 0">{{ preview.rejeitados.length }}</strong></div><div class="total"><span>Total válido</span><strong>{{ money(total()) }}</strong></div></div>
+          @if (preview.rejeitados.length) {<div class="message warning"><strong>{{ preview.rejeitados.length }} item(ns) não será(ão) enviado(s).</strong><p>Confira os motivos abaixo. Para corrigir os rejeitados depois, crie outra remessa somente com esses itens e uma nova referência.</p></div>}
+          <section class="card table-card"><div class="tabs" role="tablist" aria-label="Resultado da validação"><button role="tab" id="valid-tab" aria-controls="review-panel" [attr.aria-selected]="tab() === 'valid'" [class.selected]="tab() === 'valid'" (click)="tab.set('valid')">Válidos <span>{{ preview.validos }}</span></button><button role="tab" id="rejected-tab" aria-controls="review-panel" [attr.aria-selected]="tab() === 'rejected'" [class.selected]="tab() === 'rejected'" (click)="tab.set('rejected')">Rejeitados <span>{{ preview.rejeitados.length }}</span></button></div>
+            <div id="review-panel" role="tabpanel" [attr.aria-labelledby]="tab() === 'valid' ? 'valid-tab' : 'rejected-tab'">
+              @if (tab() === 'valid') {<payment-table [items]="preview.pagamentos"/>}
+              @else {<div class="table-scroll" tabindex="0" aria-label="Itens rejeitados"><table><thead><tr><th>Registro CSV</th><th>Referência do item</th><th>Motivo da rejeição</th></tr></thead><tbody>@for (item of preview.rejeitados; track item.registro) {<tr><td><span class="rejection-number">{{ item.registro }}</span></td><td class="reference">{{ item.referencia || 'Sem referência' }}</td><td>{{ item.motivo }}</td></tr>} @empty {<tr><td colspan="3" class="empty">Todos os itens passaram pela validação.</td></tr>}</tbody></table></div>}
+            </div>
+          </section>
+          <div class="bottom-actions"><p>A prévia vale por 24 horas e não confirma saldo, titularidade ou liquidação.<br>O cabeçalho do CSV corresponde ao registro 1.</p><button pButton class="button primary" [disabled]="!preview.previaId || preview.validos === 0 || !!busy()" (click)="reviewConfirmation()">Continuar para confirmação</button></div>
+        }
+        @if (step() === 3) {
+          <section class="card confirmation"><span class="confirmation-icon" aria-hidden="true">✓</span><p class="eyebrow">CONFIRMAÇÃO DA REMESSA</p><h2>Pronto para enviar?</h2><p>Confira o resumo. Ao confirmar, os itens válidos serão encaminhados ao provedor escolhido.</p>
+            <dl class="confirmation-summary"><div><dt>Provedor</dt><dd>{{ providerName(preview.provedor) }}</dd></div><div><dt>Referência</dt><dd class="reference">{{ preview.referencia }}</dd></div><div><dt>Pagamentos a enviar</dt><dd>{{ preview.validos }} item(ns)</dd></div><div><dt>Rejeitados · fora do envio</dt><dd>{{ preview.rejeitados.length }} item(ns)</dd></div><div class="confirmation-total"><dt>Total a enviar</dt><dd>{{ money(total()) }}</dd></div></dl>
+            @if (preview.provedor === 'ADOPAY') {<p class="message info">A aprovação pode ser manual, conforme a configuração do serviço Adopay.</p>}
+            @if (attempted()) {<div class="message warning"><strong>Já houve uma tentativa para esta prévia.</strong><p>Consulte a referência antes de repetir. Uma nova confirmação usa a mesma prévia e a proteção contra duplicidade da API.</p><button pButton class="button secondary" [disabled]="!!busy()" (click)="openDetail(preview.referencia)">Consultar esta referência</button></div>}
+            <label class="acceptance"><input type="checkbox" name="accepted" [(ngModel)]="accepted" [disabled]="!!busy()"><span>Revisei o provedor, os destinos e o total. Autorizo o envio de {{ preview.validos }} pagamento(s) válido(s) e estou ciente de que {{ preview.rejeitados.length }} item(ns) rejeitado(s) ficará(ão) de fora.</span></label>
+            <div class="confirmation-actions"><button pButton class="button secondary" [disabled]="!!busy()" (click)="step.set(2); clearMessages()">Voltar à revisão</button><button pButton class="button primary" [disabled]="!accepted || !!busy()" (click)="confirm()">{{ busy() || (attempted() ? 'Confirmar a mesma prévia' : 'Confirmar e enviar válidos') }}</button></div>
+          </section>
+        }
+      }
+    }
+
+    @if (view() === 'history') {
+      <div class="section-bar flex flex-wrap items-center justify-between gap-4"><p>Consulte o estado das remessas e acompanhe os itens enviados.</p><button pButton class="button primary" [disabled]="!!busy()" (click)="newBatch()">Nova remessa</button></div>
+      <form class="card search-card" (ngSubmit)="openDetail(lookup)"><label for="lookup">Consultar pela referência</label><div><input pInputText id="lookup" name="lookup" [(ngModel)]="lookup" placeholder="Ex.: premios-dezembro-01" required pattern="[A-Za-z0-9_-]{1,100}" maxlength="100" [disabled]="!!busy()"><button pButton class="button secondary" type="submit" [disabled]="!lookup || !!busy()">Consultar</button></div></form>
+      <section class="card table-card"><div class="table-heading"><h2>Histórico de remessas</h2><button pButton class="button secondary" [disabled]="!!busy()" (click)="showHistory(page())">Atualizar lista</button></div><div class="table-scroll" tabindex="0" aria-label="Histórico de remessas"><table><thead><tr><th>Referência / criação</th><th>Provedor</th><th>Estado</th><th>Última atualização</th><th><span class="sr-only">Ações</span></th></tr></thead><tbody>
+        @for (row of rows(); track row.referencia) {<tr><td><strong class="reference">{{ row.referencia }}</strong><small>{{ date(row.criada) }}</small></td><td>{{ providerName(row.provedor) }}</td><td><span class="badge" [attr.data-state]="row.estado">{{ stateName[row.estado] }}</span></td><td>{{ date(row.atualizada) }}</td><td><button class="text-button" [attr.aria-label]="'Ver remessa ' + row.referencia" [disabled]="!!busy()" (click)="openDetail(row.referencia)">Ver detalhes</button></td></tr>}
+        @empty {<tr><td colspan="5" class="empty"><strong>{{ loaded() ? 'Nenhuma remessa nesta página' : 'O histórico ainda não foi carregado' }}</strong><p>{{ loaded() ? 'As remessas aparecem aqui após a confirmação do envio.' : 'Verifique a conexão e tente atualizar a lista.' }}</p></td></tr>}
+      </tbody></table></div><div class="pagination"><span>Página {{ page() + 1 }} · {{ rows().length }} remessa(s)</span><div><button pButton class="button secondary" [disabled]="page() === 0 || !!busy()" (click)="showHistory(page() - 1)">Anterior</button><button pButton class="button secondary" [disabled]="rows().length < 20 || !!busy()" (click)="showHistory(page() + 1)">Próxima</button></div></div></section>
+    }
+
+    @if (view() === 'detail') {
+      @if (detail(); as detail) {
+        <div class="section-bar flex flex-wrap items-center justify-between gap-4"><div><p class="eyebrow">REFERÊNCIA DA REMESSA</p><h2 class="reference">{{ detail.lote.referencia }}</h2><p>{{ providerName(detail.lote.provedor) }} · Criada em {{ date(detail.lote.criada) }}</p></div><button pButton class="button secondary" [disabled]="!!busy()" (click)="showHistory()">Ver todas as remessas</button></div>
+        <section class="card status-card"><div><span class="badge" [attr.data-state]="detail.lote.estado">{{ stateName[detail.lote.estado] }}</span><p>{{ stateHelp[detail.lote.estado] }}</p><small>Atualizada em {{ date(detail.lote.atualizada) }} · Consulta local automática a cada 15 s enquanto esta tela estiver visível.</small></div><div class="status-actions"><button pButton class="button primary" [disabled]="!!busy() || !canReconcile()" (click)="refreshDetail(true)">Conciliar com provedor</button><button pButton class="button secondary" [disabled]="!!busy()" (click)="refreshDetail(false)">Atualizar consulta</button>
+          @if (detail.lote.estado === 'REGISTRADA' && preview()?.referencia === detail.lote.referencia) {<button class="text-button" [disabled]="!!busy()" (click)="showNew(); step.set(3); accepted = false">Retomar confirmação</button>}
+        </div></section>
+        <div class="metrics detail-metrics grid gap-4"><div><span>Itens preparados</span><strong>{{ detail.pagamentos.length }}</strong></div><div><span>Rejeições locais</span><strong>{{ detail.rejeitados.length }}</strong></div><div class="total"><span>Total dos itens preparados</span><strong>{{ money(detailTotal()) }}</strong></div></div>
+        <section class="card table-card"><div class="table-heading"><h2>Itens da remessa</h2><span class="muted">Destinos, valores e situação no provedor</span></div><payment-table [items]="detail.pagamentos" [statuses]="statuses()"/></section>
+        @if (detail.rejeitados.length) {<section class="card rejected-detail"><h2>Itens excluídos do envio</h2>@for (item of detail.rejeitados; track item.registro) {<div><span class="rejection-number">Registro {{ item.registro }}</span><p>{{ item.motivo }}</p></div>}</section>}
+        <details class="card provider-response"><summary>Resposta do provedor <span>{{ detail.httpProvedor ? 'HTTP ' + detail.httpProvedor : 'Sem resposta registrada' }}</span></summary><p>O estado financeiro de cada item é informado pelo provedor. Use a conciliação para buscar a resposta mais recente.</p>@if (detail.respostaProvedor) {<pre>{{ providerJson() }}</pre>} @else {<p class="empty">Ainda não há resposta do provedor disponível.</p>}</details>
+      }
+    }
+    <footer>Payment Platform <span>Importação, revisão e acompanhamento de remessas Pix.</span></footer>
+  </main>
+</div>
+@if (busy()) {<div class="activity" role="status" aria-live="polite"><p-progress-spinner ariaLabel="Carregando" strokeWidth="4" styleClass="request-spinner"/>{{ busy() }}</div>}
+
+<p-confirmdialog [closable]="true" closeAriaLabel="Cancelar" [closeOnEscape]="true" [dismissableMask]="false" styleClass="w-[calc(100vw-2rem)] max-w-lg"/>

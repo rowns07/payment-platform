@@ -1,0 +1,24 @@
+@if (auth.session()) {
+  @defer (when auth.session()) {<payment-portal/>} @placeholder {<div class="activity" role="status"><span class="spinner" aria-hidden="true"></span>Carregando plataforma…</div>}
+} @else {
+  <main class="login-page">
+    <section class="login-story" aria-label="Payment Platform">
+      <div class="brand"><span class="brand-mark">P</span><span>Payment<span class="brand-sub">Platform</span></span></div>
+      <div class="login-story-content"><p class="login-eyebrow">SEU CENTRO DE PAGAMENTOS</p><h1>Mais controle.<br>Do primeiro item<br>à última remessa.</h1><p>Importe, revise e acompanhe seus pagamentos Pix em uma única plataforma.</p>
+        <div class="login-flow" aria-label="Fluxo da plataforma"><div><span aria-hidden="true">▧</span><strong>Importe seu CSV</strong><small>Todos os itens em um só lugar</small></div><div><span aria-hidden="true">✓</span><strong>Revise e confirme</strong><small>Você decide o que será enviado</small></div><div><span aria-hidden="true">▤</span><strong>Acompanhe a remessa</strong><small>Stark Bank e Adopay integrados</small></div></div>
+      </div>
+      <p class="login-story-footer">Payment Platform · Operações Pix</p>
+    </section>
+    <section class="login-form-panel" aria-labelledby="login-title">
+      <div class="login-form-wrap w-full"><span class="login-tag">PORTAL DE PAGAMENTOS</span><h2 id="login-title">Bem-vindo de volta</h2><p class="login-intro">Entre na sua conta para acessar a plataforma.</p>
+        <form (ngSubmit)="login()" #loginForm="ngForm">
+          @if (error()) {<div class="message error" role="alert">{{ error() }}</div>}
+          <div class="field"><label for="login-email">E-mail</label><input pInputText id="login-email" type="email" name="email" [(ngModel)]="email" required email autocomplete="username" placeholder="seu@email.com" [attr.aria-invalid]="error() ? true : null"></div>
+          <div class="field"><label for="login-password">Senha</label><div class="password-field"><input pInputText id="login-password" [type]="showPassword() ? 'text' : 'password'" name="password" [(ngModel)]="password" required autocomplete="current-password" placeholder="Digite sua senha" [attr.aria-invalid]="error() ? true : null"><button type="button" class="password-toggle" [attr.aria-label]="showPassword() ? 'Ocultar senha' : 'Mostrar senha'" [attr.aria-pressed]="showPassword()" (click)="showPassword.set(!showPassword())">{{ showPassword() ? 'Ocultar' : 'Mostrar' }}</button></div></div>
+          <button pButton class="button primary login-submit" type="submit" [disabled]="loginForm.invalid">Entrar na plataforma</button>
+        </form>
+        <div class="login-note"><span aria-hidden="true">◇</span><p>Acesso de demonstração para esta versão local.</p></div>
+      </div><p class="login-panel-footer">Organização e clareza para cada pagamento.</p>
+    </section>
+  </main>
+}

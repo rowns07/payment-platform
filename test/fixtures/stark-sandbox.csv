@@ -1,0 +1,3 @@
+Documento,Nome,Valor,Banco,Agencia com digito,Conta com digito,Conta Poupanca,Chave Pix,Observacao
+27668541500,Tony Stark,0.10,20018183,0001,10000-0,nao,,Teste de integracao somente sandbox
+11144477735,Item rejeitado,0,,,,,invalido@example.com,Validar rejeicao local sem envio
